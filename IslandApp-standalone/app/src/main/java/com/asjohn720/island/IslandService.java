@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
@@ -119,6 +120,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             return;
         }
         shown = true;
+        applyTheme();
         readBattery(registerReceiver(battRx, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         updateClock();
         pickSession();
@@ -141,6 +143,19 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     }
 
     boolean isShown() { return shown; }
+
+    /** White pill in the dark theme, black pill in the light theme. */
+    private void applyTheme() {
+        if (view == null) return;
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        view.setDark(night == Configuration.UI_MODE_NIGHT_YES);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        applyTheme();
+    }
 
     void toggleIsland() {
         if (shown) hideIsland(); else showIsland();

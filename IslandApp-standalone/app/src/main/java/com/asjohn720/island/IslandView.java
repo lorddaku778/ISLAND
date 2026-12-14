@@ -47,6 +47,10 @@ final class IslandView extends View {
     private String title = "", artist = "";
     private float prog = 0f;
     private Bitmap art;
+    // pill is white in the dark theme and black in the light theme
+    private boolean darkTheme = true;
+    private int fg = 0x000000; // text and icons on the pill (RGB)
+    private int sub = 0x6C6C70; // secondary text (RGB)
 
     private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -66,10 +70,9 @@ final class IslandView extends View {
         ch = Math.round(34 * d);
         ew = Math.round(400 * d);
         eh = Math.round(136 * d);
-        bg.setColor(0xFF000000);
         rim.setStyle(Paint.Style.STROKE);
         rim.setStrokeWidth(Math.max(1f, d));
-        rim.setColor(0x26FFFFFF);
+        setDark(true);
         tp.setFontFeatureSettings("tnum");
     }
 
@@ -88,6 +91,16 @@ final class IslandView extends View {
         this.playing = playing;
         this.prog = prog;
         this.art = art;
+        invalidate();
+    }
+
+    /** Dark app theme gives a white pill, light app theme gives a black pill. */
+    void setDark(boolean dark) {
+        darkTheme = dark;
+        bg.setColor(dark ? 0xFFFFFFFF : 0xFF000000);
+        rim.setColor(dark ? 0x33000000 : 0x26FFFFFF);
+        fg = dark ? 0x000000 : 0xFFFFFF;
+        sub = dark ? 0x6C6C70 : 0x8E8E93;
         invalidate();
     }
 
@@ -166,7 +179,7 @@ final class IslandView extends View {
         float cy = h / 2f;
         // song bars on the left, only when something is loaded
         if (hasSession) {
-            fill.setColor((playing ? 0x30D158 : 0x8E8E93) | (al << 24));
+            fill.setColor((playing ? 0x30D158 : sub) | (al << 24));
             float x = l + 16 * d;
             float[] hs = {6, 12, 8};
             for (int i = 0; i < 3; i++) {
@@ -174,9 +187,9 @@ final class IslandView extends View {
                 c.drawRoundRect(rf, 1.5f * d, 1.5f * d, fill);
             }
         }
-        text(c, clock, l + w / 2f, cy, 15, 0xFFFFFF | (al << 24), true, Paint.Align.CENTER, 0);
+        text(c, clock, l + w / 2f, cy, 15, fg | (al << 24), true, Paint.Align.CENTER, 0);
         if (battPct >= 0) {
-            int col = charging ? 0x30D158 : (battPct <= 15 ? 0xFF453A : 0xFFFFFF);
+            int col = charging ? 0x30D158 : (battPct <= 15 ? 0xFF453A : fg);
             text(c, battPct + "%", l + w - 14 * d, cy, 13, col | (al << 24), false, Paint.Align.RIGHT, 0);
         }
     }
@@ -191,9 +204,9 @@ final class IslandView extends View {
         int al = Math.round(255 * a);
         float pad = 18 * d;
         // top row: clock left, battery right
-        text(c, clock, l + pad, 20 * d, 13, 0x8E8E93 | (al << 24), false, Paint.Align.LEFT, 0);
+        text(c, clock, l + pad, 20 * d, 13, sub | (al << 24), false, Paint.Align.LEFT, 0);
         if (battPct >= 0) {
-            int col = charging ? 0x30D158 : (battPct <= 15 ? 0xFF453A : 0x8E8E93);
+            int col = charging ? 0x30D158 : (battPct <= 15 ? 0xFF453A : sub);
             text(c, (charging ? "Charging " : "") + battPct + "%", l + w - pad, 20 * d, 13, col | (al << 24),
                     false, Paint.Align.RIGHT, 0);
         }
@@ -213,7 +226,7 @@ final class IslandView extends View {
                     (0x6E5CE6) | (al << 24), (0xFF375F) | (al << 24), android.graphics.Shader.TileMode.CLAMP));
             c.drawRoundRect(rf, 10 * d, 10 * d, fill);
             fill.setShader(null);
-            fill.setColor(0xFFFFFF | (al << 24));
+            fill.setColor(fg | (al << 24));
             float cx = ax + as / 2f, cy = ay + as / 2f;
             rf.set(cx - 9 * d, cy + 3 * d, cx - 1 * d, cy + 10 * d);
             c.drawOval(rf, fill);
@@ -234,21 +247,21 @@ final class IslandView extends View {
         if (noAccess) { t1 = "Allow notification access"; t2 = "Tap here to open settings"; }
         else if (!hasSession) { t1 = "Nothing playing"; t2 = "Start a song in S1 Player"; }
         else { t1 = title.isEmpty() ? "Playing" : title; t2 = artist; }
-        text(c, t1, tx, rowCy() - 10 * d, 16, 0xFFFFFF | (al << 24), true, Paint.Align.LEFT, maxW);
-        text(c, t2, tx, rowCy() + 12 * d, 13, 0x8E8E93 | (al << 24), false, Paint.Align.LEFT, maxW);
+        text(c, t1, tx, rowCy() - 10 * d, 16, fg | (al << 24), true, Paint.Align.LEFT, maxW);
+        text(c, t2, tx, rowCy() + 12 * d, 13, sub | (al << 24), false, Paint.Align.LEFT, maxW);
         // controls
         if (hasSession) {
-            fill.setColor(0xFFFFFF | (al << 24));
+            fill.setColor(fg | (al << 24));
             icon(c, 0, prevCx(l, w), rowCy(), 10 * d);
             icon(c, playing ? 2 : 1, playCx(l, w), rowCy(), 13 * d);
             icon(c, 3, nextCx(l, w), rowCy(), 10 * d);
             // progress
             float px0 = l + pad, px1 = l + w - pad, py = 114 * d;
             rf.set(px0, py, px1, py + 4 * d);
-            fill.setColor(0x33FFFFFF & 0xFFFFFF | (Math.round(0x40 * a) << 24));
+            fill.setColor(fg | (Math.round(0x40 * a) << 24));
             c.drawRoundRect(rf, 2 * d, 2 * d, fill);
             rf.set(px0, py, px0 + (px1 - px0) * c01(prog), py + 4 * d);
-            fill.setColor(0xFFFFFF | (al << 24));
+            fill.setColor(fg | (al << 24));
             c.drawRoundRect(rf, 2 * d, 2 * d, fill);
         }
     }

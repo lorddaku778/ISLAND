@@ -1,9 +1,6 @@
 package com.asjohn720.island;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.Service;
+import android.accessibilityservice.AccessibilityService;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -16,24 +13,28 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.BatteryManager;
-import android.os.Build;
 import android.os.Handler;
-import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Keeps the Dynamic Island on screen: top centre, over every app. */
-public class IslandService extends Service implements IslandView.Host {
+/**
+ * Keeps the Dynamic Island on screen: top centre, over every app.
+ * It is an accessibility service so its window can sit on top of the S1 HMI screen,
+ * where normal "display over other apps" windows are hidden.
+ */
+public class IslandService extends AccessibilityService implements IslandView.Host {
 
-    static volatile boolean running = false;
+    static volatile IslandService instance;
+    private boolean shown = false;
 
     private static final long AUTO_COLLAPSE_MS = 8000;
 
@@ -84,19 +85,27 @@ public class IslandService extends Service implements IslandView.Host {
         @Override public void run() { collapse(); }
     };
 
-    @Override public IBinder onBind(Intent i) { return null; }
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
+
+    @Override public void onInterrupt() { }
 
     @Override
-    public void onCreate() {
-        super.onCreate();
-        startAsForeground();
-        if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
-        running = true;
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        instance = this;
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        msm = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+        listenerCn = new ComponentName(this, NotifListener.class);
+        showIsland();
+    }
+
+    /** Adds the pill to the screen. */
+    void showIsland() {
+        if (shown || wm == null) return;
         view = new IslandView(this, this);
         lp = new WindowManager.LayoutParams(
                 view.cw, view.ch,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -106,44 +115,48 @@ public class IslandService extends Service implements IslandView.Host {
         try {
             wm.addView(view, lp);
         } catch (Exception e) {
-            stopSelf();
+            view = null;
             return;
         }
-        msm = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
-        listenerCn = new ComponentName(this, NotifListener.class);
+        shown = true;
         readBattery(registerReceiver(battRx, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         updateClock();
         pickSession();
+        h.removeCallbacks(tick);
         h.postDelayed(tick, 15000);
     }
 
-    private void startAsForeground() {
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.createNotificationChannel(new NotificationChannel("island", "Island", NotificationManager.IMPORTANCE_LOW));
-        Notification n = new Notification.Builder(this, "island")
-                .setSmallIcon(R.drawable.ic_island)
-                .setContentTitle("Dynamic Island is on")
-                .setContentText("Tap the Island app to turn it off")
-                .setOngoing(true)
-                .build();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(2, n, 0x40000000); // specialUse
-        } else {
-            startForeground(2, n);
-        }
-    }
-
-    @Override
-    public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
-
-    @Override
-    public void onDestroy() {
-        running = false;
+    /** Takes the pill off the screen (the service stays on). */
+    void hideIsland() {
+        if (!shown) return;
+        shown = false;
         h.removeCallbacksAndMessages(null);
         try { unregisterReceiver(battRx); } catch (Exception ignored) { }
         try { if (listening) msm.removeOnActiveSessionsChangedListener(sessionsCb); } catch (Exception ignored) { }
+        listening = false;
         try { if (ctl != null) ctl.unregisterCallback(ctlCb); } catch (Exception ignored) { }
+        ctl = null;
         try { if (view != null) wm.removeView(view); } catch (Exception ignored) { }
+        view = null;
+    }
+
+    boolean isShown() { return shown; }
+
+    void toggleIsland() {
+        if (shown) hideIsland(); else showIsland();
+    }
+
+    @Override
+    public boolean onUnbind(Intent i) {
+        hideIsland();
+        instance = null;
+        return super.onUnbind(i);
+    }
+
+    @Override
+    public void onDestroy() {
+        hideIsland();
+        instance = null;
         super.onDestroy();
     }
 

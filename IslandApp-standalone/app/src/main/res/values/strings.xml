@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Island</string>
+    <string name="service_description">Shows the Dynamic Island pill (clock, battery and music) at the top of the screen, above every app. It does not read or touch anything on screen.</string>
 </resources>
